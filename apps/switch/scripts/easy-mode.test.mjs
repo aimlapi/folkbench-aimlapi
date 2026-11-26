@@ -135,7 +135,7 @@ test('paid presets remain available without rankings and do not inherit unrelate
     new URL('src/features/home/relay-presets.json', root), 'utf8'
   ))
   const offline = easyPresetStations(presets, [])
-  assert.deepEqual(offline.map((row) => row.stationName), ['Modelflare', 'IKunCode', '智流 FluxLane', 'Sidrune AI'])
+  assert.deepEqual(offline.map((row) => row.stationName), ['Modelflare', 'IKunCode', '智流 FluxLane', 'Sidrune AI', 'AI/ML API'])
   assert.ok(offline.every((row) => row.baseUrl.startsWith('https://')))
   assert.ok(offline.every((row) => !row.channelId && !row.modelId))
   const withOtherStation = easyPresetStations(presets, [
@@ -147,6 +147,20 @@ test('paid presets remain available without rankings and do not inherit unrelate
     { stationId: presets[0].stationId, stationName: presets[0].stationName, baseUrl: 'https://example.com/v1', channelId: 'different-base', modelId: 'different-model' },
   ])
   assert.equal(changedBase[0].channelId, undefined)
+})
+
+test('AI/ML API preset points at its exact OpenAI-compatible API host', async () => {
+  const presets = JSON.parse(await readFile(
+    new URL('src/features/home/relay-presets.json', root), 'utf8'
+  ))
+  const aimlapi = presets.find((row) => row.stationId === 'aimlapi')
+  assert.ok(aimlapi)
+  assert.equal(aimlapi.slug, 'aimlapi')
+  assert.equal(aimlapi.baseUrl, 'https://api.aimlapi.com/v1')
+  const url = new URL(aimlapi.baseUrl)
+  assert.equal(url.protocol, 'https:')
+  assert.equal(url.hostname, 'api.aimlapi.com')
+  assert.equal(modelsFetchBaseUrl(aimlapi.baseUrl), 'https://api.aimlapi.com/v1')
 })
 
 test('public discovery preserves rank order without a CheapAI override', () => {

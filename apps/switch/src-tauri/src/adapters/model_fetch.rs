@@ -330,10 +330,20 @@ pub(crate) fn parse_models_list(body: &serde_json::Value) -> Vec<FetchedModel> {
     let Some(array) = entries.as_array() else {
         return Vec::new();
     };
+    // Mixed catalogs (AI/ML API) tag each row with its endpoint `type`. When
+    // chat-completions rows are present, keep only those so image, video and
+    // speech models do not show up as coding models.
+    let chat_only = array
+        .iter()
+        .any(|entry| entry_type(entry) == Some(OPENAI_CHAT_COMPLETIONS_TYPE));
     let mut out: Vec<FetchedModel> = Vec::new();
     for entry in array.iter() {
         if out.len() >= MAX_MODELS {
             break;
+        }
+        if chat_only && entry_type(entry) != Some(OPENAI_CHAT_COMPLETIONS_TYPE)
+        {
+            continue;
         }
         let Some(model) = model_entry(entry) else {
             continue;
@@ -344,6 +354,12 @@ pub(crate) fn parse_models_list(body: &serde_json::Value) -> Vec<FetchedModel> {
         out.push(model);
     }
     out
+}
+
+const OPENAI_CHAT_COMPLETIONS_TYPE: &str = "openai/chat-completions";
+
+fn entry_type(entry: &serde_json::Value) -> Option<&str> {
+    entry.get("type").and_then(|value| value.as_str())
 }
 
 fn text<'a>(entry: &'a serde_json::Value, keys: &[&str]) -> Option<&'a str> {
@@ -605,6 +621,61 @@ mod tests {
         assert_eq!(r.status, ModelFetchStatus::MissingKey);
         let r = fetch("ftp://x", "sk", ServiceProtocol::Auto, FORM_TIMEOUT);
         assert_eq!(r.status, ModelFetchStatus::InvalidUrl);
+    }
+
+    #[test]
+    fn parse_keeps_only_chat_completions_rows_from_typed_catalogs() {
+        let body = json!({"data": [
+            {"id": "openai/gpt-chat", "type": "openai/chat-completions",
+             "info": {"name": "Chat"}},
+            {"id": "flux/image", "type": "openai/image-generations"},
+            {"id": "openai/gpt-chat", "type": "openai/responses/submit"},
+            {"id": "vendor/video", "type": "internal/video-generations/submit"},
+            {"id": "google/flash", "type": "openai/chat-completions"},
+        ]});
+        let ids: Vec<_> = parse_models_list(&body)
+            .into_iter()
+            .map(|model| model.id)
+            .collect();
+        assert_eq!(ids, vec!["openai/gpt-chat", "google/flash"]);
+    }
+
+    #[test]
+    fn parse_leaves_catalogs_without_chat_type_untouched() {
+        // Anthropic-style rows carry `type: "model"`; OpenAI rows carry none.
+        let body = json!({"data": [
+            {"id": "claude-a", "type": "model"},
+            {"id": "gpt-b", "object": "model"},
+        ]});
+        let ids: Vec<_> = parse_models_list(&body)
+            .into_iter()
+            .map(|model| model.id)
+            .collect();
+        assert_eq!(ids, vec!["claude-a", "gpt-b"]);
+    }
+
+    #[test]
+    fn aimlapi_preset_lists_models_on_its_exact_host_only() {
+        let presets: Vec<serde_json::Value> = serde_json::from_str(
+            include_str!("../../../src/features/home/relay-presets.json"),
+        )
+        .unwrap();
+        let preset = presets
+            .iter()
+            .find(|row| row["stationId"] == "aimlapi")
+            .expect("AI/ML API preset is bundled");
+        let base = preset["baseUrl"].as_str().unwrap();
+        // Easy mode passes either the API base or the prebuilt list URL; in
+        // both cases the Bearer key only goes to api.aimlapi.com.
+        for input in [base.to_string(), format!("{base}/models")] {
+            assert_eq!(
+                models_url_candidates(
+                    &input,
+                    ServiceProtocol::OpenaiCompletions
+                ),
+                vec!["https://api.aimlapi.com/v1/models"]
+            );
+        }
     }
 
     fn serve<T: AsRef<str> + Send + 'static>(responses: Vec<T>) -> String {

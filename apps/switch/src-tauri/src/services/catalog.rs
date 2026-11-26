@@ -1260,6 +1260,7 @@ mod tests {
             ("merchant-b8db6d82-ed2", "ikuncode"),
             ("merchant-7281389a-354", "fluxlane"),
             ("merchant-955eb49b-34a", "merchant-955eb49b-34a"),
+            ("aimlapi", "aimlapi"),
         ] {
             assert_eq!(
                 resolve_preset_relay_website(station_id).unwrap(),

@@ -22,5 +22,11 @@
     "stationName": "Sidrune AI",
     "slug": "merchant-955eb49b-34a",
     "baseUrl": "https://cn.sidrune.ai/v1"
+  },
+  {
+    "stationId": "aimlapi",
+    "stationName": "AI/ML API",
+    "slug": "aimlapi",
+    "baseUrl": "https://api.aimlapi.com/v1"
   }
 ]
